@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Knihovna — ukázka REST API</title>
+<link rel="icon" href="data:,">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, "Segoe UI", sans-serif; background: #f6f7f4; color: #1d2321; }
+  header { padding: 14px 24px; background: #fff; border-bottom: 1px solid #dfe5e1; display: flex; gap: 16px; align-items: center; }
+  header h1 { margin: 0; font-size: 20px; flex: 1; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 20px 24px; }
+  section { background: #fff; border: 1px solid #dfe5e1; border-radius: 12px; padding: 16px; }
+  h2 { margin: 0 0 12px; font-size: 16px; text-transform: uppercase; letter-spacing: .05em; color: #5b6662; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { padding: 6px 8px; border-bottom: 1px solid #eef1ee; text-align: left; }
+  input, select, button, textarea { font: inherit; padding: 6px 8px; border: 1px solid #cfd8d3; border-radius: 8px; }
+  button { background: #fff; cursor: pointer; }
+  button:hover { background: #eef3f8; }
+  form { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .m { display: inline-block; min-width: 64px; text-align: center; font: 700 12px Consolas, monospace; color: #fff; border-radius: 5px; padding: 2px 6px; }
+  .GET { background: #2e7d32; } .POST { background: #1565c0; } .PATCH { background: #8d6e63; } .PUT { background: #ef6c00; } .DELETE { background: #c62828; }
+  #log { display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 140px); overflow: auto; }
+  .zaznam { flex-shrink: 0; border: 1px solid #dfe5e1; border-radius: 10px; overflow: hidden; font: 13px Consolas, monospace; }
+  .zaznam .req { background: #eef3f8; padding: 8px 10px; }
+  .zaznam .res { padding: 8px 10px; }
+  .zaznam pre { margin: 4px 0 0; white-space: pre-wrap; }
+  .s2 { color: #2e7d32; font-weight: 700; } .s4 { color: #b45309; font-weight: 700; } .s5 { color: #c62828; font-weight: 700; }
+  .rucne { display: grid; grid-template-columns: 110px 1fr; gap: 8px; }
+  .rucne textarea { grid-column: 1 / -1; min-height: 70px; font-family: Consolas, monospace; }
+  .muted { color: #5b6662; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>📚 Knihovna — ukázka REST API</h1>
+  <label>Přihlášen jako
+    <select id="uzivatel">
+      <option value="">nikdo</option>
+      <option value="token-student">student</option>
+      <option value="token-ucitel">učitel</option>
+    </select>
+  </label>
+</header>
+
+<main>
+  <div style="display:flex; flex-direction:column; gap:20px">
+    <section>
+      <h2>Knihy</h2>
+      <form id="filtr" style="margin:0 0 10px">
+        <input id="autor" placeholder="Hledat autora (např. Čapek)">
+        <button>Hledat</button>
+      </form>
+      <table>
+        <thead><tr><th>id</th><th>Název</th><th>Autor</th><th>Rok</th><th></th></tr></thead>
+        <tbody id="seznam"></tbody>
+      </table>
+      <form id="nova">
+        <input id="nazev" placeholder="Název">
+        <input id="novyAutor" placeholder="Autor">
+        <input id="rok" placeholder="Rok" size="6">
+        <button>Přidat knihu</button>
+      </form>
+    </section>
+
+    <section>
+      <h2>Vlastní request</h2>
+      <form id="rucne" class="rucne" style="margin:0">
+        <select id="rMetoda"><option>GET</option><option>POST</option><option>PATCH</option><option>PUT</option><option>DELETE</option></select>
+        <input id="rAdresa" value="/api/knihy/1">
+        <textarea id="rTelo" placeholder='Tělo (JSON), např. {"rok": 1921}'></textarea>
+        <button style="grid-column: 1 / -1">Odeslat</button>
+      </form>
+      <p class="muted">Zkus: <code>GET /api/knihy/99</code>, <code>POST</code> bez názvu, <code>DELETE</code> nepřihlášený, jako student, jako učitel.</p>
+    </section>
+  </div>
+
+  <section>
+    <h2>Log requestů <button id="smazatLog" style="float:right; font-size:12px">vyčistit</button></h2>
+    <div id="log"></div>
+  </section>
+</main>
+
+<script>
+// =====================================================================
+// JEDINÉ MÍSTO, KDE FRONTEND MLUVÍ SE SERVEREM
+// metoda + adresa + (hlavičky) + (tělo)  →  stavový kód + data
+// =====================================================================
+async function posli(metoda, adresa, telo) {
+  const hlavicky = {};
+  const token = document.getElementById('uzivatel').value;
+  if (token) hlavicky['Authorization'] = 'Bearer ' + token;   // kdo jsem
+  if (telo !== undefined) hlavicky['Content-Type'] = 'application/json';
+
+  const odpoved = await fetch(adresa, {
+    method: metoda,
+    headers: hlavicky,
+    body: telo === undefined ? undefined : (typeof telo === 'string' ? telo : JSON.stringify(telo)),
+  });
+
+  const text = await odpoved.text();               // 204 nemá tělo
+  const data = text ? JSON.parse(text) : null;
+
+  zapisDoLogu(metoda, adresa, hlavicky, telo, odpoved.status, odpoved.statusText, data);
+  return { status: odpoved.status, data };
+}
+
+// ---------------------------------------------------------------------
+// Akce na stránce: každá je jeden request
+// ---------------------------------------------------------------------
+
+// GET — načti seznam (volitelně s ?autor=)
+async function nactiKnihy() {
+  const autor = document.getElementById('autor').value.trim();
+  const adresa = autor ? '/api/knihy?autor=' + encodeURIComponent(autor) : '/api/knihy';
+  const { status, data } = await posli('GET', adresa);
+  if (status === 200) vykresli(data);
+}
+
+// POST — přidej knihu
+document.getElementById('nova').onsubmit = async (e) => {
+  e.preventDefault();
+  const rok = document.getElementById('rok').value.trim();
+  const kniha = {
+    nazev: document.getElementById('nazev').value,
+    autor: document.getElementById('novyAutor').value,
+  };
+  if (rok) kniha.rok = Number(rok);
+  const { status } = await posli('POST', '/api/knihy', kniha);
+  if (status === 201) { e.target.reset(); nactiKnihy(); }
+};
+
+// PATCH — změň jen rok
+async function zmenRok(id, rok) {
+  const novy = prompt('Nový rok vydání:', rok ?? '');
+  if (novy === null) return;
+  await posli('PATCH', '/api/knihy/' + id, { rok: Number(novy) });
+  nactiKnihy();
+}
+
+// DELETE — smaž (server pustí jen učitele)
+async function smaz(id) {
+  const { status } = await posli('DELETE', '/api/knihy/' + id);
+  if (status === 204) nactiKnihy();
+}
+
+document.getElementById('filtr').onsubmit = (e) => { e.preventDefault(); nactiKnihy(); };
+
+document.getElementById('rucne').onsubmit = async (e) => {
+  e.preventDefault();
+  const telo = document.getElementById('rTelo').value.trim();
+  await posli(document.getElementById('rMetoda').value, document.getElementById('rAdresa').value, telo || undefined);
+  nactiKnihy();
+};
+
+// ---------------------------------------------------------------------
+// Vykreslení (s API už nesouvisí)
+// ---------------------------------------------------------------------
+function esc(s) { return String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+function vykresli(knihy) {
+  document.getElementById('seznam').innerHTML = knihy.map((k) => `
+    <tr>
+      <td>${k.id}</td><td>${esc(k.nazev)}</td><td>${esc(k.autor)}</td><td>${k.rok ?? ''}</td>
+      <td style="white-space:nowrap">
+        <button onclick="zmenRok(${k.id}, ${k.rok})">rok</button>
+        <button onclick="smaz(${k.id})">smazat</button>
+      </td>
+    </tr>`).join('') || '<tr><td colspan="5" class="muted">Žádné knihy</td></tr>';
+}
+
+function zapisDoLogu(metoda, adresa, hlavicky, telo, status, statusText, data) {
+  const div = document.createElement('div');
+  div.className = 'zaznam';
+  const h = Object.entries(hlavicky).map(([k, v]) => `${k}: ${v}`).join('\n');
+  const t = telo === undefined ? '' : (typeof telo === 'string' ? telo : JSON.stringify(telo, null, 2));
+  div.innerHTML = `
+    <div class="req"><span class="m ${metoda}">${metoda}</span> ${esc(decodeURIComponent(adresa))}
+      ${h ? `<pre>${esc(h)}</pre>` : ''}${t ? `<pre>${esc(t)}</pre>` : ''}</div>
+    <div class="res"><span class="s${String(status)[0]}">${status} ${esc(statusText)}</span>
+      ${data !== null ? `<pre>${esc(JSON.stringify(data, null, 2))}</pre>` : ''}</div>`;
+  document.getElementById('log').prepend(div);
+}
+
+document.getElementById('smazatLog').onclick = () => (document.getElementById('log').innerHTML = '');
+
+nactiKnihy();
+</script>
+</body>
+</html>

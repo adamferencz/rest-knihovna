@@ -1,0 +1,45 @@
+# Requesty na API knihovny. Ve VS Code s rozšířením „REST Client“ se nad každým
+# objeví „Send Request“. Totéž jde poslat z konzole prohlížeče přes fetch().
+
+@api = http://localhost:3456/api
+
+### Seznam knih
+GET {{api}}/knihy
+
+### Hledání podle autora (parametr za otazníkem)
+GET {{api}}/knihy?autor=Čapek
+
+### Jedna kniha
+GET {{api}}/knihy/1
+
+### Neexistující kniha → 404
+GET {{api}}/knihy/99
+
+### Nová kniha → 201
+POST {{api}}/knihy
+Content-Type: application/json
+
+{ "nazev": "Válka s mloky", "autor": "Karel Čapek", "rok": 1936 }
+
+### Chybí název → 400
+POST {{api}}/knihy
+Content-Type: application/json
+
+{ "autor": "Někdo" }
+
+### Změna jen roku → 200
+PATCH {{api}}/knihy/1
+Content-Type: application/json
+
+{ "rok": 1921 }
+
+### Smazání bez přihlášení → 401
+DELETE {{api}}/knihy/2
+
+### Smazání jako student → 403
+DELETE {{api}}/knihy/2
+Authorization: Bearer token-student
+
+### Smazání jako učitel → 204
+DELETE {{api}}/knihy/2
+Authorization: Bearer token-ucitel

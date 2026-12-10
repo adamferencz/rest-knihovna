@@ -3,9 +3,17 @@
 Minimální aplikace k prezentaci *Jak spolu mluví aplikace: REST API a requesty* (seminář z informatiky).
 Čistý Node.js bez knihoven, nic se neinstaluje.
 
+## Stažení a spuštění
+
+Potřebuješ jen [Node.js](https://nodejs.org) (verze 18 nebo novější).
+
 ```
+git clone https://github.com/adamferencz/rest-knihovna.git
+cd rest-knihovna
 node server.js
 ```
+
+Bez Gitu: na GitHubu **Code → Download ZIP**, rozbalit a ve složce spustit `node server.js`.
 
 Pak otevři http://localhost:3456. Data jsou jen v paměti, takže restart serveru je vrátí do výchozího stavu.
 
